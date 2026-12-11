@@ -1,0 +1,243 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official go2rtc image
+    # (alexxit/go2rtc on Docker
+    # Hub, the upstream author's
+    # own image), version-pinned
+    # to the 1.10.0 tag for amd64
+    # and arm64 (verified from
+    # the Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # go2rtc is MIT licensed
+    # (upstream LICENSE bundled
+    # verbatim as
+    # upstream-LICENSE.txt), and
+    # the go2rtc name is a
+    # trademark of its owner (see
+    # the .lang, disclosed in all
+    # 26 languages). It is a
+    # camera streaming gateway in
+    # one container on this one
+    # published port; no external
+    # database is needed. Add
+    # your cameras in the WebUI
+    # configuration editor (for
+    # example rtsp:// or onvif://
+    # sources in go2rtc.yaml) and
+    # watch them in the browser
+    # over HLS, MJPEG or MP4. A
+    # built-in ffmpeg test-pattern
+    # demo stream works
+    # immediately, before any
+    # camera is configured.
+    image: alexxit/go2rtc:1.10.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder is
+    # mounted at /config, the
+    # image's own config volume.
+    # It holds go2rtc.yaml and
+    # initial-password.txt. On
+    # first start the wrapper
+    # seeds go2rtc.yaml with a
+    # random admin password (see
+    # entrypoint below) and the
+    # demo stream; neither file
+    # is overwritten afterwards.
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read your configuration,
+    # including camera URLs and
+    # passwords you put in
+    # go2rtc.yaml and the initial
+    # password; keep the folder
+    # private and back it up.
+    # Deleting the app data
+    # folder deletes the
+    # configuration stored there
+    # (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/config
+    # HTTP port only (1984 inside
+    # the container, go2rtc's own
+    # WebUI/API port) at
+    # <NAS>:18554: WebUI at /,
+    # HLS at
+    # /api/stream.m3u8?src=<name>,
+    # MJPEG/MP4/snapshot under
+    # /api/. This is the only
+    # published port, so the RTSP
+    # server (8554, bound to
+    # container localhost only in
+    # the seeded config), WebRTC
+    # media (8555, disabled in
+    # the seeded config) and
+    # HomeKit/SRTP (8443, also
+    # disabled) are NOT reachable
+    # from the LAN in this
+    # package: WebRTC and HomeKit
+    # playback will not work, use
+    # HLS, MJPEG or MP4 instead.
+    # No host networking or
+    # privileged mode is used
+    # (upstream recommends host
+    # networking for WebRTC,
+    # HomeKit and UDP cameras;
+    # that is deliberately not
+    # done here). The HTTP is
+    # unencrypted. Trusted LAN
+    # only, never expose it to
+    # the internet (see the
+    # .lang, disclosed in all 26
+    # languages).
+    ports:
+      - "18554:1984"
+    # Only the timezone and a
+    # loopback proxy bypass are
+    # set. No credential is
+    # packaged; the admin
+    # password is generated
+    # randomly on first start
+    # (see entrypoint below).
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # user: "0:0" is DELIBERATE
+    # for the start wrapper only:
+    # the wrapper must seed
+    # go2rtc.yaml with the random
+    # admin password and chown
+    # the TOS data folder to the
+    # nobody user, then drops
+    # privileges with setpriv to
+    # that unprivileged user
+    # (65534:65534) for go2rtc
+    # itself; the image ships
+    # with no User of its own.
+    # Third-party API disclosure:
+    # with the seeded
+    # configuration the server
+    # makes no outbound calls at
+    # all (WebRTC STUN servers
+    # are disabled and no camera
+    # is configured); only the
+    # camera and service
+    # endpoints you configure
+    # (for example your RTSP or
+    # ONVIF cameras, or Ring,
+    # Nest, Wyze, Tapo, Xiaomi,
+    # Tuya, ngrok, pinggy or
+    # WebTorrent if you enable
+    # them) are contacted,
+    # sending stream requests,
+    # the NAS source IP and the
+    # credentials you configured.
+    # No analytics or telemetry.
+    # This is disclosed in the
+    # .lang in all 26 languages.
+    user: "0:0"
+    # No fixed default
+    # credential protects this
+    # app: upstream ships with
+    # authentication disabled,
+    # so before first start (no
+    # go2rtc.yaml yet) the
+    # wrapper generates a random
+    # 32-hex-character admin
+    # password from /dev/urandom,
+    # seeds go2rtc.yaml with
+    # Basic auth for user admin
+    # and writes the password to
+    # initial-password.txt (mode
+    # 600) in the app data
+    # folder, so no fixed or
+    # empty credential ever takes
+    # effect (verified live:
+    # unauthenticated and
+    # wrong-password requests
+    # rejected, generated
+    # password accepted). The
+    # seeded config also binds
+    # the RTSP server to
+    # container localhost only,
+    # disables the WebRTC and
+    # SRTP listeners and STUN
+    # servers, restricts exec:
+    # sources to ffmpeg, and adds
+    # the demo stream. Anyone
+    # with the admin password can
+    # view cameras and edit the
+    # configuration, so keep it
+    # secret; change it in the
+    # WebUI config editor after
+    # first login (editing
+    # initial-password.txt
+    # afterwards has no effect).
+    # Requests from container
+    # localhost bypass Basic
+    # auth (upstream behaviour,
+    # local_auth off), which the
+    # healthcheck below relies
+    # on; LAN requests do not
+    # bypass it.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /config
+        if [ ! -f /config/go2rtc.yaml ]; then
+          pw=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          umask 077
+          cat > /config/go2rtc.yaml <<EOF
+        # go2rtc configuration seeded by the TOS package.
+        # Add your cameras under streams:, for example:
+        #   hall-camera: rtsp://admin:password@192.168.1.123/cam/realmonitor?channel=1&subtype=0
+        # Only port 18554 (1984 in the container) is published:
+        # the RTSP server is localhost-only and the WebRTC and
+        # SRTP listeners are disabled, so WebRTC/HomeKit
+        # playback does not work in this package; use HLS,
+        # MJPEG or MP4 in the browser instead.
+        api:
+          listen: ":1984"
+          username: "admin"
+          password: "$$pw"
+        rtsp:
+          listen: "127.0.0.1:8554"
+        webrtc:
+          listen: ""
+          ice_servers: []
+        srtp:
+          listen: ""
+        exec:
+          allow_paths: [ffmpeg]
+        streams:
+          demo: ffmpeg:virtual?video=testsrc2#video=h264
+        EOF
+          printf '%s\n' "$$pw" > /config/initial-password.txt
+          chmod 600 /config/go2rtc.yaml /config/initial-password.txt
+        fi
+        chown -R 65534:65534 /config
+        exec /sbin/tini -- setpriv --reuid=65534 --regid=65534 --clear-groups go2rtc -config /config/go2rtc.yaml
+    # Healthcheck: the API index
+    # must answer 200 from
+    # container localhost (which
+    # bypasses Basic auth, see
+    # above). curl is in the
+    # image. No upstream
+    # healthcheck is shipped.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:1984/api > /dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+x-app-meta:
+  web:
+    port: 18554
+    protocol: http
