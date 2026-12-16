@@ -106,18 +106,14 @@ services:
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - no_proxy=127.0.0.1,localhost
-    # user: "0:0" is DELIBERATE
-    # for the start wrapper only:
-    # the wrapper must seed
-    # go2rtc.yaml with the random
-    # admin password and chown
-    # the TOS data folder to the
-    # nobody user, then drops
-    # privileges with setpriv to
-    # that unprivileged user
-    # (65534:65534) for go2rtc
-    # itself; the image ships
-    # with no User of its own.
+    # user: "65534:65534" (nobody):
+    # the wrapper now runs as nobody
+    # directly, seeds go2rtc.yaml
+    # with the random admin password
+    # in the TOS data folder as
+    # nobody, and go2rtc itself runs
+    # as nobody; the image ships with
+    # no User of its own.
     # Third-party API disclosure:
     # with the seeded
     # configuration the server
@@ -139,7 +135,7 @@ services:
     # No analytics or telemetry.
     # This is disclosed in the
     # .lang in all 26 languages.
-    user: "0:0"
+    user: "65534:65534"
     # No fixed default
     # credential protects this
     # app: upstream ships with
@@ -221,8 +217,7 @@ services:
           printf '%s\n' "$$pw" > /config/initial-password.txt
           chmod 600 /config/go2rtc.yaml /config/initial-password.txt
         fi
-        chown -R 65534:65534 /config
-        exec /sbin/tini -- setpriv --reuid=65534 --regid=65534 --clear-groups go2rtc -config /config/go2rtc.yaml
+        exec /sbin/tini -- go2rtc -config /config/go2rtc.yaml
     # Healthcheck: the API index
     # must answer 200 from
     # container localhost (which
